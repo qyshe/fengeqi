@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TXT文本极速切割器 (全兼容高颜值版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-color: #f8fafc;
+            --surface: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --radius-lg: 20px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+            --shadow-card: 0 20px 40px -15px rgba(0,0,0,0.05);
+            --shadow-btn: 0 4px 12px -2px rgba(99, 102, 241, 0.4);
+        }
+
+        body {
+            font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #e0e7ff 0%, #f3f4f6 100%);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px 15px; /* 适配手机屏幕边距 */
+            box-sizing: border-box;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 30px 20px;
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-card);
+            width: 100%;
+            max-width: 650px;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-sizing: border-box;
+        }
+
+        .header { text-align: center; margin-bottom: 25px; }
+        h2 {
+            margin: 0 0 8px 0; font-size: 24px; font-weight: 800;
+            background: linear-gradient(to right, var(--primary), #a855f7);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .subtitle { color: var(--text-muted); font-size: 13px; }
+
+        .section {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius-md); padding: 20px 15px; margin-bottom: 20px;
+        }
+        .section-title {
+            font-size: 16px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+        }
+        .section-title span {
+            background: var(--primary); color: white; width: 24px; height: 24px;
+            display: inline-flex; justify-content: center; align-items: center; border-radius: 50%; font-size: 14px;
+        }
+
+        /* 
+           重点修复区：使用标准 label 块级元素 
+           这是全机型（特别是红米/小米/微信）兼容性最完美的写法
+        */
+        .upload-wrapper {
+            display: block; /* 让 label 变成一个占满宽度的方块 */
+            background: #eff6ff;
+            border: 2px dashed #93c5fd;
+            border-radius: var(--radius-md);
+            padding: 30px 15px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .upload-wrapper:active, .upload-wrapper:hover { background: #e0e7ff; border-color: var(--primary); }
+        .upload-icon { font-size: 32px; margin-bottom: 10px; display: block; }
+        .upload-text { font-size: 16px; font-weight: 600; color: var(--primary); margin: 0; }
+        .upload-subtext { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+
+        /* 将真实的输入框移出屏幕外，而不是 display:none，防止严格的浏览器忽略它 */
+        .real-file-input {
+            position: absolute;
+            left: -9999px;
+            opacity: 0;
+        }
+
+        .encoding-bar {
+            display: flex; justify-content: space-between; align-items: center; margin-top: 15px;
+            background: #f8fafc; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+        }
+        .encoding-bar select { width: 140px; }
+
+        select, input[type="text"], input[type="number"] {
+            width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 14px; background: #f8fafc; box-sizing: border-box;
+        }
+        select:focus, input:focus { outline: none; border-color: var(--primary); background: white; }
+
+        .tabs { 
+            display: flex; gap: 6px; margin-bottom: 15px; background: #f1f5f9; 
+            padding: 6px; border-radius: var(--radius-md); overflow-x: auto;
+        }
+        .tab-btn {
+            flex: 1; min-width: 70px; text-align: center; background: transparent; border: none; 
+            padding: 10px 5px; font-size: 13px; color: var(--text-muted); 
+            cursor: pointer; border-radius: var(--radius-sm); font-weight: 600; white-space: nowrap;
+        }
+        .tab-btn.active { background: var(--surface); color: var(--primary); box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        .hint { font-size: 12px; color: var(--text-muted); margin: 8px 0; display: block; line-height: 1.5; }
+        
+        .dynamic-row { 
+            display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
+            background: #f8fafc; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+        }
+        .dynamic-row input { width: 70px; text-align: center; background: white; }
+        
+        .btn-small {
+            background: #e2e8f0; color: #475569; border: none; padding: 8px 14px;
+            border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; font-weight: 600;
+        }
+
+        button.primary-btn {
+            width: 100%; padding: 16px; background: linear-gradient(135deg, var(--primary) 0%, #8b5cf6 100%); 
+            color: white; border: none; border-radius: var(--radius-md); font-size: 16px; font-weight: 700; 
+            cursor: pointer; margin-top: 10px; box-shadow: var(--shadow-btn);
+        }
+        button.primary-btn:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+
+        #statusBox {
+            margin-top: 15px; padding: 14px; border-radius: var(--radius-md); text-align: center; 
+            font-size: 13px; font-weight: 600; background: #f1f5f9; color: var(--text-muted); word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>TXT 智能切割专家</h2>
+        <div class="subtitle">完美兼容版 · 安全本地处理，不限字数</div>
+    </div>
+
+    <!-- 步骤 1：原生兼容级上传区 -->
+    <div class="section">
+        <div class="section-title"><span>1</span> 导入小说文件</div>
+        
+        <!-- 使用 for 属性绑定下方的 input，这是最标准的 HTML5 触发规范，红米绝对不会拦截 -->
+        <label for="fileInput" class="upload-wrapper" id="uploadBox">
+            <span class="upload-icon">📄</span>
+            <p class="upload-text" id="uploadText">点击此处选择 TXT 文件</p>
+            <p class="upload-subtext" id="uploadSubText">（支持红米/小米等所有机型点击）</p>
+        </label>
+        
+        <!-- 真正的原生输入框，移出屏幕外。加入 text/plain 兼容部分安卓文件管理器 -->
+        <input type="file" id="fileInput" class="real-file-input" accept=".txt, text/plain" onclick="this.value=null" onchange="onFilePicked()">
+        
+        <div class="encoding-bar">
+            <span style="font-size:12px; color:#64748b; font-weight: 600;">如有乱码可切换：</span>
+            <select id="encoding">
+                <option value="UTF-8">UTF-8 (默认推荐)</option>
+                <option value="GBK">GBK (旧版小说格式)</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- 步骤 2：参数配置区 -->
+    <div class="section" id="modeSection" style="opacity: 0.4; pointer-events: none; transition: opacity 0.3s;">
+        <div class="section-title"><span>2</span> 配置切割方案</div>
+        
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('tab-avg-size', this)">等分内存</button>
+            <button class="tab-btn" onclick="switchTab('tab-custom-size', this)">自定内存</button>
+            <button class="tab-btn" onclick="switchTab('tab-avg-chap', this)">等分章节</button>
+            <button class="tab-btn" onclick="switchTab('tab-custom-chap', this)">自定章节</button>
+        </div>
+
+        <div id="regexBox" style="display: none; margin-bottom: 15px; background: #f8fafc; padding: 10px; border-radius: 8px;">
+            <span class="hint" style="margin-top:0;"><b>⚙️ 章节识别规则</b> (正常小说勿动)：</span>
+            <input type="text" id="regexInput" value="第[零一二三四五六七八九十百千万0-9]+[章回节卷]">
+        </div>
+
+        <div id="tab-avg-size" class="tab-content active">
+            <span class="hint">输入你想将文件平均切成几等份：</span>
+            <div class="dynamic-row">
+                <span>均分为</span>
+                <input type="number" id="avgSizeParts" min="2" max="1000" value="5">
+                <span>份</span>
+            </div>
+        </div>
+
+        <div id="tab-custom-size" class="tab-content">
+            <span class="hint">自由设定每一份要切多少 MB：</span>
+            <div id="customSizeList">
+                <div class="dynamic-row">
+                    <span style="color:#6366f1; font-weight:bold;">第 1 份</span>
+                    <input type="number" class="custom-size-input" step="0.1" min="0.1" value="1.5"> 
+                    <span>MB</span>
+                </div>
+            </div>
+            <button class="btn-small" onclick="addCustomSizeRow()">➕ 新增一份</button>
+        </div>
+
+        <div id="tab-avg-chap" class="tab-content">
+            <span class="hint">输入你想将全书所有章节平均分成几份：</span>
+            <div class="dynamic-row">
+                <span>均分为</span>
+                <input type="number" id="avgChapParts" min="2" max="1000" value="5">
+                <span>份</span>
+            </div>
+        </div>
+
+        <div id="tab-custom-chap" class="tab-content">
+            <span class="hint">精准提取指定的章节范围打包：</span>
+            <div id="customChapList">
+                <div class="dynamic-row">
+                    <span style="color:#6366f1; font-weight:bold;">第 1 份</span>
+                    <span>提取第</span> <input type="number" class="custom-chap-start" min="1" value="1"> 
+                    <span>章 至第</span> <input type="number" class="custom-chap-end" min="1" value="50"> <span>章</span>
+                </div>
+            </div>
+            <button class="btn-small" onclick="addCustomChapRow()">➕ 新增区间</button>
+        </div>
+    </div>
+
+    <!-- 底部按钮区 -->
+    <button id="processBtn" class="primary-btn" onclick="processFile()" disabled>⚡ 开始极速切割并打包</button>
+    
+    <div id="statusBox">等待导入文本文件...</div>
+</div>
+
+<script>
+    let globalFileSize = 0; 
+    window.currentMode = 'tab-avg-size';
+
+    function formatBytes(bytes) {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    function setStatus(text, color, bgColor) {
+        const box = document.getElementById('statusBox');
+        box.innerText = text;
+        box.style.color = color;
+        box.style.background = bgColor;
+    }
+
+    function switchTab(tabId, btn) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        btn.classList.add('active');
+        window.currentMode = tabId;
+
+        const regexBox = document.getElementById('regexBox');
+        if (tabId.includes('chap')) regexBox.style.display = 'block';
+        else regexBox.style.display = 'none';
+    }
+
+    function addCustomSizeRow() {
+        const list = document.getElementById('customSizeList');
+        const count = list.children.length + 1;
+        const div = document.createElement('div');
+        div.className = 'dynamic-row';
+        div.innerHTML = `<span style="color:#6366f1; font-weight:bold;">第 ${count} 份</span> <input type="number" class="custom-size-input" step="0.1" min="0.1" value="1.5"> <span>MB</span>`;
+        list.appendChild(div);
+    }
+
+    function addCustomChapRow() {
+        const list = document.getElementById('customChapList');
+        const count = list.children.length + 1;
+        const div = document.createElement('div');
+        div.className = 'dynamic-row';
+        div.innerHTML = `<span style="color:#6366f1; font-weight:bold;">第 ${count} 份</span> <span>第</span> <input type="number" class="custom-chap-start" min="1"> <span>章至第</span> <input type="number" class="custom-chap-end" min="1"> <span>章</span>`;
+        list.appendChild(div);
+    }
+
+    function onFilePicked() {
+        const fileInput = document.getElementById('fileInput');
+        if (fileInput.files.length === 0) return;
+        
+        const file = fileInput.files[0];
+        globalFileSize = file.size;
+
+        document.getElementById('uploadText').innerHTML = `✅ 已选择：<b>${file.name}</b>`;
+        document.getElementById('uploadSubText').innerText = `文件大小：${formatBytes(file.size)}`;
+        document.getElementById('uploadBox').style.borderColor = '#10b981';
+        document.getElementById('uploadBox').style.background = '#ecfdf5';
+
+        document.getElementById('modeSection').style.opacity = '1';
+        document.getElementById('modeSection').style.pointerEvents = 'auto';
+        document.getElementById('processBtn').disabled = false;
+        
+        setStatus('✨ 导入成功！请配置参数后点击下方按钮开始', '#0f766e', '#ccfbf1');
+    }
+
+    async function processFile() {
+        const fileInput = document.getElementById('fileInput');
+        if (fileInput.files.length === 0) return;
+        
+        const file = fileInput.files[0];
+        const encoding = document.getElementById('encoding').value;
+        const btn = document.getElementById('processBtn');
+        
+        btn.disabled = true;
+        btn.innerText = '⏳ 正在拼命处理中...';
+        setStatus('正在解析文档结构，请稍候...', '#4338ca', '#e0e7ff');
+
+        const reader = new FileReader();
+        
+        reader.onload = async function(e) {
+            try {
+                const text = e.target.result;
+                if (!text) throw new Error("文件内容为空！");
+
+                let chunks = [];
+                if (window.currentMode === 'tab-avg-size') chunks = processAvgSize(text);
+                else if (window.currentMode === 'tab-custom-size') chunks = processCustomSize(text);
+                else {
+                    const regex = new RegExp(document.getElementById('regexInput').value, 'g');
+                    let chapters = [], match;
+                    while ((match = regex.exec(text)) !== null) chapters.push({ index: match.index });
+                    if (chapters.length === 0) throw new Error("未识别到章节！请改用【内存切割】模式。");
+
+                    if (window.currentMode === 'tab-avg-chap') chunks = processAvgChap(text, chapters);
+                    else if (window.currentMode === 'tab-custom-chap') chunks = processCustomChap(text, chapters);
+                }
+
+                if (chunks.length === 0) throw new Error("切割结果为空，请检查数值。");
+
+                setStatus(`📦 切割出 ${chunks.length} 份文件，正在打包 ZIP ...`, '#4338ca', '#e0e7ff');
+                await createZipAndDownload(chunks, file.name);
+                
+                setStatus('🎉 大功告成！打包已下载完毕。', '#166534', '#dcfce7');
+            } catch (err) {
+                setStatus(`❌ 抱歉出错了: ${err.message}`, '#991b1b', '#fee2e2');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '⚡ 开始极速切割并打包';
+            }
+        };
+        reader.onerror = function() {
+            setStatus('❌ 文件读取失败，可能文件损坏或被占用。', '#991b1b', '#fee2e2');
+            btn.disabled = false;
+            btn.innerText = '⚡ 开始极速切割并打包';
+        };
+        reader.readAsText(file, encoding);
+    }
+
+    function processAvgSize(text) {
+        const parts = parseInt(document.getElementById('avgSizeParts').value);
+        if (parts < 2) throw new Error("切割份数必须至少为 2");
+        const chunkSize = Math.ceil(text.length / parts);
+        let chunks = [], currentIdx = 0;
+        for (let i = 0; i < parts; i++) {
+            if (currentIdx >= text.length) break;
+            let endIdx = findNearestNewline(text, currentIdx + chunkSize, i === parts - 1);
+            chunks.push(text.substring(currentIdx, endIdx));
+            currentIdx = endIdx;
+        }
+        return chunks;
+    }
+
+    function processCustomSize(text) {
+        const inputs = document.querySelectorAll('.custom-size-input');
+        const ratio = text.length / globalFileSize; 
+        let chunks = [], currentIdx = 0;
+        for (let i = 0; i < inputs.length; i++) {
+            let mb = parseFloat(inputs[i].value);
+            if (!mb || isNaN(mb)) throw new Error(`第 ${i+1} 份的大小未正确填写`);
+            let targetChars = Math.floor((mb * 1024 * 1024) * ratio);
+            if (currentIdx >= text.length) break;
+            let endIdx = findNearestNewline(text, currentIdx + targetChars); 
+            chunks.push(text.substring(currentIdx, endIdx));
+            currentIdx = endIdx;
+        }
+        if (currentIdx < text.length) chunks.push(text.substring(currentIdx));
+        return chunks;
+    }
+
+    function processAvgChap(text, chapters) {
+        const parts = parseInt(document.getElementById('avgChapParts').value);
+        if (parts < 2) throw new Error("切割份数必须至少为 2");
+        const chapsPerPart = Math.ceil(chapters.length / parts);
+        let chunks = [], startIdx = 0;
+        for (let i = 0; i < parts; i++) {
+            if (startIdx >= text.length) break;
+            let endChapIdx = (i + 1) * chapsPerPart;
+            let endIdx = (endChapIdx < chapters.length) ? chapters[endChapIdx].index : text.length;
+            chunks.push(text.substring(startIdx, endIdx));
+            startIdx = endIdx;
+        }
+        return chunks;
+    }
+
+    function processCustomChap(text, chapters) {
+        const starts = document.querySelectorAll('.custom-chap-start');
+        const ends = document.querySelectorAll('.custom-chap-end');
+        let chunks = [];
+        for (let i = 0; i < starts.length; i++) {
+            let sChap = parseInt(starts[i].value), eChap = parseInt(ends[i].value);
+            if (isNaN(sChap) || isNaN(eChap)) throw new Error(`第 ${i+1} 份的区间没有填完`);
+            if (sChap > eChap) throw new Error(`第 ${i+1} 份的起始不能大于结束`);
+            let sIndex = Math.max(0, sChap - 1); 
+            if (sIndex >= chapters.length) sIndex = chapters.length - 1;
+            let textEnd = (eChap < chapters.length) ? chapters[eChap].index : text.length;
+            chunks.push(text.substring(chapters[sIndex].index, textEnd));
+        }
+        return chunks;
+    }
+
+    function findNearestNewline(text, targetIdx, isLast = false) {
+        if (isLast || targetIdx >= text.length) return text.length;
+        let nextN = text.indexOf('\n', targetIdx);
+        return (nextN !== -1 && nextN - targetIdx < 5000) ? nextN + 1 : targetIdx;
+    }
+
+    async function createZipAndDownload(chunks, originalName) {
+        const zip = new JSZip();
+        const baseName = originalName.replace(/\.[^/.]+$/, ""); 
+        chunks.forEach((chunk, i) => {
+            const num = (i + 1).toString().padStart(chunks.length.toString().length, '0');
+            zip.file(`${baseName}_Part${num}.txt`, chunk);
+        });
+        const blob = await zip.generateAsync({type:"blob"});
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${baseName}_切割完毕.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+    }
+</script>
+
+</body>
+</html>
